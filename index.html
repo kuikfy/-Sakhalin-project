@@ -1,0 +1,123 @@
+<select name="time" required>
+      <option value="">Выберите вариант</option>
+      <option>Утром</option>
+      <option>Днём</option>
+      <option>Вечером</option>
+      <option>Ночью</option>
+      <option>Не пью энергетики</option>
+    </select>
+  </fieldset>
+
+  <fieldset>
+    <legend>4. Замечали ли вы влияние энергетиков на самочувствие?</legend>
+    <label><input type="radio" name="effect" value="Да, положительное" required> Да, чувствую прилив энергии</label>
+    <label><input type="radio" name="effect" value="Да, отрицательное"> Да, замечал(а) неприятные эффекты</label>
+    <label><input type="radio" name="effect" value="Нет"> Нет</label>
+    <label><input type="radio" name="effect" value="Не употребляю"> Не употребляю</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>5. Что ещё вы хотели бы добавить?</legend>
+    <textarea name="comment" placeholder="Ваш ответ (необязательно)"></textarea>
+  </fieldset>
+
+  <button type="submit" id="submitBtn">Отправить ответы</button>
+  <button type="button" id="showResults">Посмотреть результаты</button>
+  <p id="result" role="status"></p>
+  <div id="results"></div>
+</form>
+</main>
+
+<script>
+// ⚠️ Вставьте сюда свой адрес скрипта (см. шаг 1 ниже)
+const API_URL = "https://script.google.com/macros/s/AKfycbwk6BoKf83Ld2L6zivYPZjqRsI0WuyvvuncMRwLZh5jl9_UgBLOn6a5WMIJS4S1NUiM/exec";
+
+document.getElementById("surveyForm").addEventListener("submit", async function (event) {
+  event.preventDefault();
+
+  const reasons = [...document.querySelectorAll('input[name="reason"]')];
+  if (!reasons.some(r => r.checked)) {
+    document.getElementById("result").textContent = "Выберите хотя бы один вариант во втором вопросе";
+    return;
+  }
+
+  const data = {
+    frequency: this.frequency.value,
+    reason: reasons.filter(r => r.checked).map(r => r.value),
+    time: this.time.value,
+    effect: this.effect.value,
+    comment: this.comment.value.trim()
+  };
+
+  const btn = document.getElementById("submitBtn");
+  btn.disabled = true;
+  document.getElementById("result").textContent = "Отправляем…";
+
+  try {
+    await fetch(API_URL, { method: "POST", body: JSON.stringify(data) });
+    document.getElementById("result").textContent = "Спасибо! Ваши ответы учтены.";
+    this.reset();
+  } catch {
+    document.getElementById("result").textContent = "Не удалось отправить. Попробуйте позже.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// «Не пью энергетики» исключает остальные варианты
+(function () {
+  const reasons = [...document.querySelectorAll('input[name="reason"]')];
+  const noDrink = reasons.find(r => r.value === "Не пью энергетики");
+  if (!noDrink) return;
+  reasons.forEach(r => r.addEventListener("change", () => {
+    if (r === noDrink && r.checked) {
+      reasons.forEach(o => { if (o !== noDrink) o.checked = false; });
+    } else if (r !== noDrink && r.checked) {
+      noDrink.checked = false;
+    }
+  }));
+})();
+
+document.getElementById("showResults").addEventListener("click", showResults);
+
+async function showResults() {
+  const box = document.getElementById("results");
+  box.textContent = "Загружаем…";
+  try {
+    const res = await fetch(API_URL);
+    const stats = await res.json();
+    box.innerHTML = "";
+    const sections = [
+      ["Как часто пьют", stats.freq],
+      ["Почему пьют", stats.reasons],
+      ["Когда пьют", stats.time],
+      ["Влияние на самочувствие", stats.effect]
+    ];
+    for (const [title, dict] of sections) {
+      const total = Object.values(dict).reduce((a, b) => a + b, 0);
+      if (!total) continue;
+      const h = document.createElement("h2");
+      h.textContent = title + " (" + total + " ответов)";
+      box.appendChild(h);
+      const sorted = Object.entries(dict).sort((a, b) => b[1] - a[1]);
+      for (const [label, count] of sorted) {
+        const pct = Math.round(count / total * 100);
+        const p = document.createElement("p");
+        p.innerHTML = "<b>" + label + "</b> — " + pct + "% (" + count + ")";
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const fill = document.createElement("div");
+        fill.style.width = pct + "%";
+        bar.appendChild(fill);
+        box.appendChild(p);
+        box.appendChild(bar);
+      }
+    }
+    if (!box.innerHTML) box.textContent = "Пока нет ни одного ответа.";
+  } catch {
+    box.textContent = "Не удалось загрузить результаты.";
+  }
+}
+</script>
+</body>
+</html>
